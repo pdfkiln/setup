@@ -8,10 +8,23 @@
 set -euo pipefail
 repo=https://github.com/pdfkiln/pdfkiln
 version="${PDFKILN_VERSION:-latest}"
+
+# GitHub's API and downloads fail now and then for a few seconds (HTTP 618
+# from the API on 1 December 2026, four jobs out of eleven of one run):
+# each request is tried again, on any error where curl allows it (7.71+).
+retry=(--retry 5 --retry-delay 2 --connect-timeout 20)
+curl --help all 2> /dev/null | grep -q -- --retry-all-errors && retry+=(--retry-all-errors)
+fetch() { curl -fsSL "${retry[@]}" "$@"; }
+
 if [ "$version" = latest ]; then
   api=https://api.github.com/repos/pdfkiln/pdfkiln/releases/latest
-  if [ -n "${PDFKILN_TOKEN:-}" ]; then json=$(curl -fsSL -H "Authorization: Bearer $PDFKILN_TOKEN" "$api"); else json=$(curl -fsSL "$api"); fi
+  if [ -n "${PDFKILN_TOKEN:-}" ]; then json=$(fetch -H "Authorization: Bearer $PDFKILN_TOKEN" "$api" || true); else json=$(fetch "$api" || true); fi
   version=$(printf '%s\n' "$json" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
+  # Without the API, the latest release's page redirects to its tag.
+  if [ -z "$version" ]; then
+    url=$(fetch -o /dev/null -w '%{url_effective}' "$repo/releases/latest" || true)
+    case "$url" in */releases/tag/?*) version=${url##*/releases/tag/} ;; esac
+  fi
   [ -n "$version" ] || { echo "::error::no latest release of pdfkiln found"; exit 1; }
 fi
 
@@ -27,9 +40,9 @@ dest="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP:-/tmp}}/pdfkiln/$version/$platform"
 
 if [ ! -e "$dest/.complete" ]; then
   tmp=$(mktemp -d)
-  curl -fsSL -o "$tmp/$file" "$repo/releases/download/$version/$file" \
+  fetch -o "$tmp/$file" "$repo/releases/download/$version/$file" \
     || { echo "::error::no $file in the releases of pdfkiln: $repo/releases"; exit 1; }
-  curl -fsSL -o "$tmp/SHA256SUMS" "$repo/releases/download/$version/SHA256SUMS"
+  fetch -o "$tmp/SHA256SUMS" "$repo/releases/download/$version/SHA256SUMS"
   sum=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")
   [ -n "$sum" ] || { echo "::error::$file is not in the SHA256SUMS of pdfkiln $version"; exit 1; }
   if command -v sha256sum > /dev/null; then got=$(sha256sum "$tmp/$file" | cut -d ' ' -f 1); else got=$(shasum -a 256 "$tmp/$file" | cut -d ' ' -f 1); fi

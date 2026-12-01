@@ -7,12 +7,12 @@ A GitHub Action that installs [PDFKiln](https://pdfkiln.org), the drop-in replac
 - run: wkhtmltopdf --version
 ```
 
-The release archive of the runner's platform is checked against the release's `SHA256SUMS`, then kept in the tool cache. Platforms: Linux x64 and ARM64, macOS ARM64, Windows x64 (ARM in emulation). On Ubuntu 23.10 and later, the action loads the AppArmor profile Chromium's sandbox needs (with `sudo`, which GitHub's runners allow).
+The release archive of the runner's platform is checked against the release's `SHA256SUMS`, then kept in the tool cache. Each request to GitHub is tried again a few times before the step fails. Platforms: Linux x64 and ARM64, macOS ARM64, Windows x64 (ARM in emulation). On Ubuntu 23.10 and later, the action loads the AppArmor profile Chromium's sandbox needs (with `sudo`, which GitHub's runners allow).
 
 | Input | Default | |
 | --- | --- | --- |
 | `version` | `latest` | a release of PDFKiln, such as `1.1.0` |
-| `token` | `github.token` | asks the GitHub API for the latest release |
+| `token` | `github.token` | asks the GitHub API for the latest release; when the API does not answer, the release page does |
 
 | Output | |
 | --- | --- |
